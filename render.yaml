@@ -1,0 +1,57 @@
+# ============================================================================
+# FILE: render.yaml
+# LOCATION: render.yaml
+# PURPOSE: Render Blueprint for Aurvin: one Docker web service that serves the
+#   SPA and the API from the same origin.
+# ROLE IN PROJECT: See deployment/render/README.md for the dashboard steps.
+#   Secrets are declared with sync:false so Render asks for them; no secret
+#   value belongs in this file.
+# ============================================================================
+services:
+  - type: web
+    name: aurvin
+    runtime: docker
+    dockerfilePath: ./deployment/render/Dockerfile
+    dockerContext: .
+    # Singapore is the closest Render region to India; change if needed.
+    region: singapore
+    # free spins down when idle and drops long chats/voice on spin-down.
+    # Pick a paid plan in the dashboard for always-on use.
+    plan: free
+    # Exactly one backend per database: never scale this service out.
+    numInstances: 1
+    healthCheckPath: /api/operations/live
+    # Leaves room for the backend's 20s shutdown drain.
+    maxShutdownDelaySeconds: 60
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Defaults to the service's https://<name>.onrender.com URL at startup.
+      # Set it only for a custom domain: exact origin, no trailing slash.
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: PERSISTENCE_PROFILE
+        value: native-mongodb
+      # MongoDB Atlas (or any native replica set) connection string.
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: aurvin
+      # base64 of 32 random bytes; back it up, losing it loses stored keys.
+      - key: AURVIN_CONFIG_ENCRYPTION_KEY
+        sync: false
+      # WorkOS password sign-in (all three, or none for diagnostic-only).
+      - key: WORKOS_API_KEY
+        sync: false
+      - key: WORKOS_CLIENT_ID
+        sync: false
+      - key: WORKOS_COOKIE_PASSWORD
+        sync: false
+      - key: AURVIN_USER_ID
+        value: aurvin-dev-user
+      - key: AURVIN_EXECUTOR_TOPOLOGY
+        value: single-process
+      - key: AURVIN_LOCAL_CRASH_RECOVERY
+        value: "false"
+      - key: AURVIN_DEV_SKIP_LOGIN
+        value: "false"

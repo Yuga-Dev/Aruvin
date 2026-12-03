@@ -134,6 +134,10 @@ Operator scripts such as the first Super Admin bootstrap follow [docs/workos-aut
 - Do not point a health check at `/api/operations/ready`; it is not a restart probe.
 - This is a local/access-controlled profile. It does not certify topology, Azure, staging, or production readiness.
 
+## Deploy on Render
+
+[render.yaml](render.yaml) deploys Aurvin as one Docker web service built from [deployment/render/Dockerfile](deployment/render/Dockerfile): nginx on Render's `$PORT` serves the SPA and proxies `/api` to the loopback-bound backend, so the browser and API share one origin. MongoDB comes from an external native replica set such as MongoDB Atlas. Setup steps, environment variables and limits (one instance only, deploy overlap, free-plan sleep) are in [deployment/render/README.md](deployment/render/README.md).
+
 ## Build and start the backend release
 
 Run from `backend/` in the full release checkout:
