@@ -13,6 +13,10 @@ services:
     runtime: docker
     dockerfilePath: ./deployment/render/Dockerfile
     dockerContext: .
+    # The deploy job in .github/workflows/ci.yml deploys each main commit
+    # through the deploy hook once its checks pass; Render must not also
+    # deploy on commit. Quoted: bare off is a YAML 1.1 boolean.
+    autoDeployTrigger: "off"
     # Singapore is the closest Render region to India; change if needed.
     region: singapore
     # free spins down when idle and drops long chats/voice on spin-down.
@@ -21,8 +25,10 @@ services:
     # Exactly one backend per database: never scale this service out.
     numInstances: 1
     healthCheckPath: /api/operations/live
-    # Leaves room for the backend's 20s shutdown drain.
-    maxShutdownDelaySeconds: 60
+    # No maxShutdownDelaySeconds: Render rejects it on the free plan ("max
+    # shutdown delay is not supported for free tier services"). The default
+    # 30s still covers the backend's 20s drain; on a paid plan you may add
+    # maxShutdownDelaySeconds: 60 for more headroom.
     envVars:
       - key: NODE_ENV
         value: production

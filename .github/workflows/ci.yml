@@ -1,0 +1,115 @@
+# ============================================================================
+# FILE: ci.yml
+# LOCATION: .github/workflows/ci.yml
+# ============================================================================
+#
+# PURPOSE:
+#    CI/CD: check every pull request and push to main, and deploy main to
+#    Render once all checks pass.
+#
+# ROLE IN PROJECT:
+#    The check jobs are deterministic: no secrets, no live providers. Native
+#    MongoDB e2e suites skip because AURVIN_TEST_MONGODB_URI is unset; a green
+#    run does not certify MongoDB, Azure, staging or topology. Only the deploy
+#    job uses a secret (RENDER_DEPLOY_HOOK_URL), and only on pushes to main.
+#    Setup: deployment/render/README.md#cicd.
+#
+# KEY COMPONENTS:
+#    - backend: npm ci (backend and frontend), build, lint, test, test:e2e
+#    - frontend: npm ci, build, lint, test
+#    - render-image: build deployment/render/Dockerfile, start it with no
+#      database, check /api/operations/live and the SPA
+#    - deploy: after all three pass on main, ask Render to deploy that commit
+# ============================================================================
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci
+      # Backend voice integration specs import frontend test fixtures, which
+      # need frontend dependencies such as livekit-client.
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:e2e
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test
+
+  render-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      # ponytail: plain docker build without a layer cache, so every run
+      # rebuilds both packages. Switch to docker/build-push-action with
+      # type=gha cache if this becomes the slowest job.
+      - run: docker build -f deployment/render/Dockerfile -t aurvin-render .
+      # The check from deployment/render/README.md. With no database or
+      # secrets the backend starts in diagnostic mode: startup and routing only.
+      - run: docker run -d --name aurvin -p 10000:10000 -e PORT=10000 -e FRONTEND_ORIGIN=https://localhost aurvin-render
+      - run: curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:10000/api/operations/live
+      - run: curl -fsS http://127.0.0.1:10000/ | grep -q 'id="root"'
+      - if: failure()
+        run: docker logs aurvin
+
+  # ref pins the deploy to the commit these jobs tested. Pull requests never
+  # deploy; cancel-in-progress keeps an older main run from deploying last.
+  deploy:
+    needs: [backend, frontend, render-image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: render
+    steps:
+      - env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::error::Set the RENDER_DEPLOY_HOOK_URL secret (deployment/render/README.md#cicd)."
+            exit 1
+          fi
+          curl -fsS -X POST "$HOOK&ref=$GITHUB_SHA"

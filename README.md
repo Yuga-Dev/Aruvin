@@ -138,6 +138,8 @@ Operator scripts such as the first Super Admin bootstrap follow [docs/workos-aut
 
 [render.yaml](render.yaml) deploys Aurvin as one Docker web service built from [deployment/render/Dockerfile](deployment/render/Dockerfile): nginx on Render's `$PORT` serves the SPA and proxies `/api` to the loopback-bound backend, so the browser and API share one origin. MongoDB comes from an external native replica set such as MongoDB Atlas. Setup steps, environment variables and limits (one instance only, deploy overlap, free-plan sleep) are in [deployment/render/README.md](deployment/render/README.md).
 
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the backend and frontend checks and an image smoke test on pull requests and pushes to `main`. When they all pass on `main`, its `deploy` job asks Render to deploy that commit through the service's deploy hook. Setup is in [deployment/render/README.md](deployment/render/README.md#cicd).
+
 ## Build and start the backend release
 
 Run from `backend/` in the full release checkout:
